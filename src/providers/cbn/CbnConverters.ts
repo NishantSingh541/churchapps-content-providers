@@ -31,11 +31,11 @@ export function resolveThumb(thumb: CbnThumb | null | undefined): string | undef
 
 /** Convert /catalog courses into folder items under /catalog */
 /**
- * CBN's WordPress taxonomy still labels this category "K-6" internally,
- * but the app should display it as "Primary School" everywhere.
+ * Category titles are shown as the site returns them. The "K-6" ->
+ * "Primary School" display rename lives in the app, so each site's own
+ * (translated) category names are not overwritten here.
  */
 function displayCategoryTitle(title: string): string {
-  if (title.trim().toLowerCase() === "k-6") return "Primary School";
   return title;
 }
 
@@ -80,17 +80,41 @@ export function convertLessonsToFolders(lessons: CbnLesson[], coursePath: string
  * response doesn't include a thumbnail per video, so we look it up ourselves.
  * Failures here are non-fatal: a missing thumbnail should never block playback.
  */
-async function fetchBrightcoveThumbnail(accountId: string, videoId: string, policyKey: string): Promise<string | undefined> {
-  try {
-    const res = await fetch(`https://edge.api.brightcove.com/playback/v1/accounts/${accountId}/videos/${videoId}`, {
-      headers: { "BCOV-POLICY": policyKey }
-    });
-    if (!res.ok) return undefined;
-    const data = await res.json();
-    return data?.poster || data?.thumbnail || undefined;
-  } catch {
-    return undefined;
-  }
+const THUMB_TIMEOUT_MS = 5000;
+const thumbCache = new Map<string, Promise<string | undefined>>();
+
+async function lookupBrightcoveThumbnail(accountId: string, videoId: string, policyKey: string): Promise<string | undefined> {
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timeout = new Promise<undefined>((resolve) => setTimeout(() => { controller?.abort(); resolve(undefined); }, THUMB_TIMEOUT_MS));
+  const request = (async () => {
+    try {
+      const res = await fetch(`https://edge.api.brightcove.com/playback/v1/accounts/${accountId}/videos/${videoId}`, {
+        headers: { "BCOV-POLICY": policyKey },
+        signal: controller?.signal
+      });
+      if (!res.ok) return undefined;
+      const data = await res.json();
+      return (data?.poster || data?.thumbnail || undefined) as string | undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  return Promise.race([request, timeout]);
+}
+
+/**
+ * Cached per video, with a 5 second cap per lookup, so a slow Brightcove
+ * response never holds up a lesson's playlist. Failed lookups are not
+ * cached, so they are retried next time.
+ */
+function fetchBrightcoveThumbnail(accountId: string, videoId: string, policyKey: string): Promise<string | undefined> {
+  const key = `${accountId}:${videoId}`;
+  const cached = thumbCache.get(key);
+  if (cached) return cached;
+  const pending = lookupBrightcoveThumbnail(accountId, videoId, policyKey);
+  thumbCache.set(key, pending);
+  pending.then((url) => { if (!url) thumbCache.delete(key); });
+  return pending;
 }
 
 export async function convertPlaylistToFiles(playlist: CbnLessonPlaylist): Promise<ContentFile[]> {

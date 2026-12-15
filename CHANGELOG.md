@@ -1,5 +1,15 @@
 # @churchapps/content-providers
 
+## 0.5.1
+
+### Patch Changes
+
+- CBN (Superbook): `CbnProvider.configure({ apiBase, oauthBase?, clientId? })` points the provider at one Superbook site at runtime. It updates `config` in place, so device flow and token refresh use the new site too. `CbnSiteConfig` type exported.
+- CBN: default site is now the live site, learn.superbookacademy.com (was the dev site). Provider name is "Superbook Academy".
+- CBN: Brightcove thumbnail lookups are cached per video and capped at 5 seconds, so a slow lookup never holds up a playlist.
+- CBN: the "K-6" -> "Primary School" display rename moved to the app, so translated category names from other sites are shown as sent.
+- These sync the source with the build that Superbook Play already ships (vendored 0.5.0 tgz), plus `configure()`.
+
 ## 0.5.0
 
 ### Minor Changes

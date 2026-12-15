@@ -277,3 +277,19 @@ test("filesToInstructions builds the section → action → file tree", () => {
   const defaultLabel = filesToInstructions("Folder", [file], { id: "s1" });
   assert.equal(defaultLabel.items[0].label, "Folder");
 });
+
+test("cbn: configure() points the provider at another site in place", () => {
+  const cbn = getProvider("cbn") as unknown as { config: { apiBase: string; oauthBase: string; clientId: string }; configure(s: { apiBase: string; oauthBase?: string; clientId?: string }): void };
+  const heldConfig = cbn.config;
+  const before = { ...cbn.config };
+  assert.equal(before.apiBase, "https://learn.superbookacademy.com/wp-json/superbook/v1");
+  cbn.configure({ apiBase: "https://example.org/wp-json/superbook/v1/" });
+  assert.equal(heldConfig.apiBase, "https://example.org/wp-json/superbook/v1");
+  assert.equal(heldConfig.oauthBase, "https://example.org/wp-json/superbook/v1/auth");
+  assert.equal(heldConfig.clientId, before.clientId);
+  cbn.configure({ apiBase: "https://example.org/x", oauthBase: "https://example.org/y", clientId: "site-client" });
+  assert.equal(heldConfig.oauthBase, "https://example.org/y");
+  assert.equal(heldConfig.clientId, "site-client");
+  assert.throws(() => cbn.configure({ apiBase: "http://insecure.example.org" }));
+  cbn.configure({ apiBase: before.apiBase, clientId: before.clientId });
+});
