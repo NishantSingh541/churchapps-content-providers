@@ -4,7 +4,20 @@ import { ApiHelper, DeviceFlowHelper } from "../../helpers";
 import { CbnCatalogCategory, CbnCatalogCourse, CbnCourseDetail, CbnLessonPlaylist, CbnTodayResponse, CbnScheduleEntry, CbnSchedulesResponse } from "./CbnInterfaces";
 import { convertCatalogToFolders, convertCoursesToFolders, convertLessonsToFolders, convertPlaylistToFiles, convertPlaylistToInstructions } from "./CbnConverters";
 import { CBN_LOGO } from "./logo";
-const API_BASE = "https://sbamemberdev.wpenginepowered.com/wp-json/superbook/v1";
+/**
+ * Default site. Apps that serve more than one Superbook site call
+ * `configure()` at startup with the active site's addresses.
+ */
+const DEFAULT_API_BASE = "https://learn.superbookacademy.com/wp-json/superbook/v1";
+
+export interface CbnSiteConfig {
+  /** e.g. "https://learn.superbookacademy.com/wp-json/superbook/v1" */
+  apiBase: string;
+  /** Defaults to `${apiBase}/auth`. */
+  oauthBase?: string;
+  /** Sent with device-flow requests. Defaults to "freeplay". */
+  clientId?: string;
+}
 /**
  * CBN Provider
  *
@@ -24,13 +37,13 @@ export class CbnProvider implements IProvider {
     return this.apiHelper.apiRequest<T>(this.config, this.id, path, auth);
   }
   readonly id = "cbn";
-  readonly name = "CBN";
+  readonly name = "Superbook Academy";
   readonly logos: ProviderLogos = { light: CBN_LOGO, dark: CBN_LOGO };
   readonly config: ContentProviderConfig = {
     id: "cbn",
-    name: "CBN",
-    apiBase: API_BASE,
-    oauthBase: `${API_BASE}/auth`,
+    name: "Superbook Academy",
+    apiBase: DEFAULT_API_BASE,
+    oauthBase: `${DEFAULT_API_BASE}/auth`,
     clientId: "freeplay",
     scopes: [],
     supportsDeviceFlow: true,
@@ -44,6 +57,18 @@ export class CbnProvider implements IProvider {
       schedules: "/schedules"
     }
   };
+  /**
+   * Point this provider at one Superbook site. Updates `config` in place,
+   * so code that already holds `provider.config` (device flow, token
+   * refresh) sees the new addresses too. Call before any request.
+   */
+  configure(site: CbnSiteConfig): void {
+    const apiBase = site.apiBase.replace(/\/+$/, "");
+    if (!/^https:\/\//.test(apiBase)) throw new Error(`[cbn] apiBase must be https: ${site.apiBase}`);
+    this.config.apiBase = apiBase;
+    this.config.oauthBase = (site.oauthBase || `${apiBase}/auth`).replace(/\/+$/, "");
+    if (site.clientId) this.config.clientId = site.clientId;
+  }
   readonly requiresAuth = true;
   readonly authTypes: AuthType[] = ["device_flow"];
   readonly capabilities: ProviderCapabilities = { browse: true, playlist: true, instructions: true, mediaLicensing: false };
